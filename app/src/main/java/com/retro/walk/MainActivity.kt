@@ -48,6 +48,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.*
 
 data class Song(val uri: String, val title: String, val artist: String, val album: String, val added: Long, val ms: Long) {
@@ -144,8 +147,10 @@ fun App() {
     }
     val tint by animateColorAsState(palette[maxOf(songs.indexOf(current), 0) % palette.size], tween(1200), label = "c")
 
+    val pattern = ImageBitmap.imageResource(R.drawable.w_pattern)
+    val stripes = remember(pattern) { ShaderBrush(ImageShader(pattern, TileMode.Repeated, TileMode.Repeated)) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).systemBarsPadding()) {
+        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes).systemBarsPadding()) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Row(Modifier.fillMaxWidth().background(Color.Black).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("Reproduciendo", "Mi música").forEachIndexed { i, name ->
@@ -235,10 +240,17 @@ fun App() {
 
 @Composable
 fun Ico(kind: String, size: Dp, alpha: Float = 1f, onClick: () -> Unit) {
-    Canvas(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick).padding(size * 0.18f).alpha(alpha)) {
-        val u = this.size.width / 100f
-        translate(0f, 7 * u) { glyph(kind, SolidColor(Color(0xB0000000)), u) }
-        glyph(kind, Brush.verticalGradient(listOf(Color.White, Color(0xFFE8ECF0), Color(0xFF8E98A4)), 0f, 100 * u), u)
+    val res = when (kind) {
+        "search" -> R.drawable.w_search; "queue" -> R.drawable.w_queue; "close" -> R.drawable.w_close
+        "star" -> R.drawable.w_star; "starOn" -> R.drawable.w_star_on; "infinite" -> R.drawable.w_infinite
+        "shuffle" -> if (alpha < 1f) R.drawable.w_shuffle_off else R.drawable.w_shuffle_on
+        "repeat" -> if (alpha < 1f) R.drawable.w_rep_off else R.drawable.w_rep_all
+        "repeat1" -> R.drawable.w_rep_one
+        else -> 0
+    }
+    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick).padding(size * 0.18f)) {
+        if (res != 0) Image(painterResource(res), kind, Modifier.fillMaxSize())
+        else Canvas(Modifier.fillMaxSize()) { glyph(kind, SolidColor(Color.White), this.size.width / 100f) }
     }
 }
 
@@ -273,33 +285,20 @@ fun DrawScope.glyph(kind: String, c: Brush, u: Float) {
     }
 }
 
+val playFrames = intArrayOf(R.drawable.w_pp01, R.drawable.w_pp02, R.drawable.w_pp03, R.drawable.w_pp04, R.drawable.w_pp05, R.drawable.w_pp06, R.drawable.w_pp07, R.drawable.w_pp08, R.drawable.w_pp09, R.drawable.w_pp10, R.drawable.w_pp11, R.drawable.w_pp12, R.drawable.w_pp13, R.drawable.w_pp14, R.drawable.w_pp15, R.drawable.w_pp16, R.drawable.w_pp17, R.drawable.w_pp18, R.drawable.w_pp19)
+
 @Composable
 fun Round(kind: String, size: Dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
-    Canvas(Modifier.size(size).clickable(source, null, onClick = onClick)) {
-        val u = this.size.width / 100f
-        val mid = Offset(50 * u, 50 * u)
-        drawCircle(Color(0x80000000), 46 * u, Offset(50 * u, 54 * u))
-        drawCircle(Brush.verticalGradient(if (down) listOf(Color(0x99000000), Color(0x33FFFFFF))
-            else listOf(Color(0x66FFFFFF), Color(0x55000000))), 46 * u, mid)
-        drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFF6D7580), Color(0xFFD0D6DC))), 46 * u, mid, style = Stroke(4 * u))
-        drawOval(Brush.verticalGradient(listOf(Color(0x77FFFFFF), Color.Transparent), 8 * u, 46 * u),
-            Offset(18 * u, 8 * u), androidx.compose.ui.geometry.Size(64 * u, 38 * u))
-        fun symbol(c: Brush) {
-            fun tri(x: Float, w: Float) = drawPath(Path().apply {
-                moveTo(x * u, 34 * u); lineTo((x + w) * u, 50 * u); lineTo(x * u, 66 * u); close() }, c)
-            fun bar(x: Float, w: Float) = drawRect(c, Offset(x * u, 34 * u), androidx.compose.ui.geometry.Size(w * u, 32 * u))
-            when (kind) {
-                "play" -> tri(39f, 29f)
-                "pause" -> { bar(37f, 8f); bar(55f, 8f) }
-                "next" -> { tri(29f, 20f); tri(49f, 20f); bar(69f, 5f) }
-                "prev" -> { bar(26f, 5f); tri(51f, -20f); tri(71f, -20f) }
-            }
-        }
-        translate(0f, 2.5f * u) { symbol(SolidColor(Color(0x99000000))) }
-        symbol(Brush.verticalGradient(listOf(Color.White, Color(0xFFAAB4BE)), 34 * u, 66 * u))
+    val frame by animateIntAsState(if (kind == "pause") 18 else 0, tween(300), label = "pp")
+    val res = when (kind) {
+        "prev" -> if (down) R.drawable.w_prev_p else R.drawable.w_prev
+        "next" -> if (down) R.drawable.w_next_p else R.drawable.w_next
+        "pause" -> if (down) R.drawable.w_pause_p else playFrames[frame]
+        else -> if (down) R.drawable.w_play_p else playFrames[frame]
     }
+    Image(painterResource(res), kind, Modifier.size(size).clickable(source, null, onClick = onClick))
 }
 
 @Composable
@@ -403,6 +402,7 @@ fun Transport(s: State, p: MediaController?) {
             Round("next", 64.dp) { p?.seekToNext() }
         }
         val f = if (s.dur > 0) (s.pos.toFloat() / s.dur).coerceIn(0f, 1f) else 0f
+        val knob = painterResource(R.drawable.w_dot)
         Canvas(Modifier.fillMaxWidth().height(36.dp).pointerInput(p, s.dur) {
             detectTapGestures { p?.seekTo((it.x / size.width * s.dur).toLong()) }
         }.pointerInput(p, s.dur) {
@@ -412,9 +412,8 @@ fun Transport(s: State, p: MediaController?) {
             val x = 10.dp.toPx() + f * (size.width - 20.dp.toPx())
             drawLine(Color(0xAA000000), Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
             drawLine(Color(0xCCFFFFFF), Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
-            drawCircle(Color(0x88000000), 10.dp.toPx(), Offset(x, y + 2.dp.toPx()))
-            drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFF7D8691)), y - 10.dp.toPx(), y + 10.dp.toPx()), 10.dp.toPx(), Offset(x, y))
-            drawCircle(Color(0xFF30363D), 3.dp.toPx(), Offset(x, y))
+            val d = 22.dp.toPx()
+            translate(x - d / 2, y - d / 2) { with(knob) { draw(androidx.compose.ui.geometry.Size(d, d)) } }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(s.pos)); Text(time(s.dur)) }
     }
@@ -482,14 +481,7 @@ fun SongList(list: List<Song>, current: Song?, modifier: Modifier, onClick: (Int
     LazyColumn(modifier.fillMaxWidth(), state) {
         itemsIndexed(list) { i, song ->
             Row(Modifier.fillMaxWidth().clickable { onClick(i) }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(16.dp, 30.dp)) {
-                    drawRoundRect(Brush.horizontalGradient(listOf(Color(0x99FFFFFF), Color(0x22FFFFFF))), cornerRadius = CornerRadius(4.dp.toPx()))
-                    for (k in 1..3) {
-                        val x = size.width * k / 4
-                        drawLine(Color(0x99000000), Offset(x, 6f), Offset(x, size.height - 6f), 3f)
-                        drawLine(Color(0x88FFFFFF), Offset(x + 3f, 6f), Offset(x + 3f, size.height - 6f), 2f)
-                    }
-                }
+                Image(painterResource(R.drawable.w_grip), null, Modifier.size(16.dp, 30.dp), alpha = 0.5f)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Row {
                         if (song.uri == current?.uri) Text("▶ ", color = Color(0xFF66E020), fontSize = 14.sp)
