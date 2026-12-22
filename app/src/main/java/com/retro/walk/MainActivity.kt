@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.BorderStroke
 import kotlinx.coroutines.*
 
 data class Song(val uri: String, val title: String, val artist: String, val album: String, val added: Long, val ms: Long) {
@@ -153,13 +155,21 @@ fun App() {
         p.setMediaItems(list.map { it.item() }, i.coerceAtLeast(0), if (i < 0) 0L else p.currentPosition)
         toast(ctx, msg)
     }
-    val tint by animateColorAsState(palette[maxOf(songs.indexOf(current), 0) % palette.size], tween(1200), label = "c")
+    var visual by remember { mutableStateOf(false) }
+    val artColor by produceState(Color(0xFF5A6670), current?.uri) {
+        value = withContext(Dispatchers.IO) { coverColor(art(ctx, current?.uri, 120)) }
+    }
+    val tint by animateColorAsState(artColor, tween(900), label = "c")
 
     val pattern = ImageBitmap.imageResource(R.drawable.w_pattern)
     val stripes = remember(pattern) { ShaderBrush(ImageShader(pattern, TileMode.Repeated, TileMode.Repeated)) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes).systemBarsPadding()) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
+            if (visual) {
+                Box(Modifier.refocus(visual)) { VisualizerScreen(current, s, player) { visual = false } }
+                return@CompositionLocalProvider
+            }
             Row(Modifier.fillMaxWidth().background(Color.Black).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("Reproduciendo", "Mi música").forEachIndexed { i, name ->
                     Column(Modifier.clickable { tab = i; queueOpen = false }.padding(horizontal = 10.dp),
@@ -174,10 +184,15 @@ fun App() {
                 Ico(if (queueOpen) "close" else "queue", 38.dp) { queueOpen = !queueOpen; tab = 0 }
                 Box {
                     Ico("menu", 32.dp) { menu = true }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Descargas: más nuevas primero") }, {
+                    DropdownMenu(menu, { menu = false },
+                        Modifier.background(Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x11FFFFFF), Color.Transparent), 0f, 140f)),
+                        shape = RectangleShape, containerColor = Color(0xD0000000), border = BorderStroke(1.dp, Color(0x55FFFFFF))) {
+                        DropdownMenuItem({ Text("Más de este artista", color = Color.White) }, {
+                            menu = false
+                            current?.let { c -> reorder(songs.filter { it.artist == c.artist }, "Más de " + c.artist) } })
+                        DropdownMenuItem({ Text("Descargas: más nuevas primero", color = Color.White) }, {
                             menu = false; reorder(queue.sortedByDescending { it.added }, "Más nuevas primero") })
-                        DropdownMenuItem({ Text("Favoritos") }, {
+                        DropdownMenuItem({ Text("Favoritos", color = Color.White) }, {
                             menu = false
                             val f = songs.filter { it.uri in favs }
                             if (f.isEmpty()) toast(ctx, "No hay favoritos") else play(f, 0) })
@@ -211,17 +226,13 @@ fun App() {
             val info: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Info(current) }
-                    Ico("infinite", 56.dp) {
-                        current?.let { c -> reorder(songs.filter { it.artist == c.artist }, "Más de " + c.artist) }
-                    }
+                    Ico("infinite", 56.dp) { visual = true }
                 }
             }
             if (tab == 1) {
-                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f).fillMaxWidth().background(Color(0xFF121212))) { l, i -> play(l, i) }
+                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f).fillMaxWidth().refocus(tab).background(Color(0xFF121212))) { l, i -> play(l, i) }
             } else if (queueOpen) {
-                val fade = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { delay(80); fade.animateTo(1f, tween(220)) }
-                Column(Modifier.weight(1f).graphicsLayer { alpha = fade.value }) {
+                Column(Modifier.weight(1f).refocus(queueOpen)) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(R.drawable.w_t_new), null, Modifier.size(56.dp))
                         Column(Modifier.padding(start = 12.dp)) {
@@ -355,7 +366,7 @@ fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String
     val tiles = listOf("songs" to "Canciones", "albums" to "Álbumes", "artists" to "Artistas",
         "new" to "Añadidas recientemente", "fav" to "Favoritos")
     fun key(s: Song) = if (section == "albums") s.album.ifBlank { "Sin álbum" } else s.artist
-    Column(modifier) {
+    Column(modifier.refocus(section + group)) {
         if (search != null) {
             BasicTextField(search, onSearch, Modifier.fillMaxWidth().padding(16.dp).border(1.dp, Color.Gray).padding(10.dp),
                 textStyle = TextStyle(Color.White, 18.sp), cursorBrush = SolidColor(Color.White), singleLine = true)
@@ -417,9 +428,9 @@ fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String
 fun Transport(s: State, p: MediaController?) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Round("prev", 64.dp) { p?.seekToPrevious() }
-            Round(if (s.playing) "pause" else "play", 84.dp) { p?.run { if (s.playing) pause() else play() } }
-            Round("next", 64.dp) { p?.seekToNext() }
+            Round("prev", 72.dp) { p?.seekToPrevious() }
+            Round(if (s.playing) "pause" else "play", 94.dp) { p?.run { if (s.playing) pause() else play() } }
+            Round("next", 72.dp) { p?.seekToNext() }
         }
         val f = if (s.dur > 0) (s.pos.toFloat() / s.dur).coerceIn(0f, 1f) else 0f
         Canvas(Modifier.fillMaxWidth().height(36.dp).pointerInput(p, s.dur) {
@@ -496,23 +507,12 @@ fun Cover(song: Song?, m: Modifier, px: Int = 600) {
 
 @Composable
 fun Reflection(song: Song?, m: Modifier) {
-    val ctx = LocalContext.current
-    val pair by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, song?.uri) {
-        value = withContext(Dispatchers.IO) {
-            val full = art(ctx, song?.uri, 600)
-            full.asImageBitmap() to blur(full).asImageBitmap()
+    Cover(song, m.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color(0x80000000), 0.2f to Color(0x40000000), 0.42f to Color.Transparent), blendMode = BlendMode.DstIn)
         }
-    }
-    @Composable fun Faded(img: ImageBitmap, vararg stops: Pair<Float, Color>) {
-        Image(img, null, Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn) }
-            .graphicsLayer { scaleY = -1f }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-    }
-    val p = pair
-    if (p == null) Box(m) else Box(m) {
-        Faded(p.first, 0f to Color(0x66000000), 0.35f to Color.Transparent)
-        Faded(p.second, 0.05f to Color.Transparent, 0.3f to Color(0x55000000), 0.8f to Color.Transparent)
-    }
+        .graphicsLayer { scaleY = -1f })
 }
 
 @Composable
@@ -526,14 +526,18 @@ fun Flow(list: List<Song>, s: State, p: MediaController?, modifier: Modifier) {
     BoxWithConstraints(modifier.clipToBounds()) {
         val side = minOf(maxWidth * 0.78f, maxHeight * 0.76f)
         HorizontalPager(pager, pageSize = PageSize.Fixed(side), contentPadding = PaddingValues(start = 18.dp, end = maxWidth - side - 18.dp),
-            pageSpacing = 4.dp) { i ->
+            pageSpacing = 0.dp) { i ->
             Column(Modifier.graphicsLayer {
                 val o = ((i - pager.currentPage) - pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                rotationY = o * -45f
-                scaleX = 1f - 0.1f * kotlin.math.abs(o); scaleY = scaleX
+                val d = kotlin.math.abs(o)
+                cameraDistance = 9f * density
+                rotationY = if (o > 0) -52f * o else 65f * d
+                scaleX = 1f - 0.28f * d; scaleY = scaleX
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (o > 0) 0f else 0.5f, 0.45f)
+                alpha = if (o < 0) 1f - 0.65f * d else 1f
             }) {
                 Cover(list.getOrNull(i), Modifier.size(side))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Reflection(list.getOrNull(i), Modifier.size(side))
             }
         }

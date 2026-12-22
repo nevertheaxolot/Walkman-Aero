@@ -12,6 +12,15 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import org.json.JSONArray
+import android.content.Context
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
 import com.google.common.util.concurrent.Futures
 
 class PlayerService : MediaSessionService() {
@@ -21,7 +30,10 @@ class PlayerService : MediaSessionService() {
         super.onCreate()
         val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
-        val player = ExoPlayer.Builder(this).setAudioAttributes(audio, true)
+        val player = ExoPlayer.Builder(this, object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(TeeAudioProcessor(Meter()))).build()
+        }).setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true).build()
         restore(player)
         player.addListener(object : Player.Listener {
@@ -83,5 +95,27 @@ class PlayerService : MediaSessionService() {
         session?.run { savePosition(player); player.release(); release() }
         session = null
         super.onDestroy()
+    }
+}
+
+// Mide el volumen de graves, medios y agudos para el visualizador, sin usar el micrófono
+class Meter : TeeAudioProcessor.AudioBufferSink {
+    private var low = 0f
+    private var last = 0f
+    override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {}
+    override fun handleBuffer(buffer: ByteBuffer) {
+        val data = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val n = data.remaining()
+        if (n == 0) return
+        var b = 0f; var m = 0f; var h = 0f
+        for (i in 0 until n) {
+            val v = data.get(i) / 32768f
+            low += (v - low) * 0.03f
+            b += abs(low); m += abs(v - low); h += abs(v - last)
+            last = v
+        }
+        Levels.bass = (b / n * 5f).coerceAtMost(1f)
+        Levels.mid = (m / n * 5f).coerceAtMost(1f)
+        Levels.high = (h / n * 6f).coerceAtMost(1f)
     }
 }
