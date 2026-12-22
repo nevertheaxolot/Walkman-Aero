@@ -54,6 +54,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.FilterQuality
 import kotlinx.coroutines.*
 
 data class Song(val uri: String, val title: String, val artist: String, val album: String, val added: Long, val ms: Long) {
@@ -94,8 +97,10 @@ fun App() {
     var songs by remember { mutableStateOf(emptyList<Song>()) }
     var player by remember { mutableStateOf<MediaController?>(null) }
     var s by remember { mutableStateOf(State()) }
-    var tab by remember { mutableIntStateOf(0) }
-    var queueOpen by remember { mutableStateOf(false) }
+    val ui = remember { ctx.getSharedPreferences("ui", 0) }
+    var tab by remember { mutableIntStateOf(ui.getInt("tab", 0)) }
+    var queueOpen by remember { mutableStateOf(ui.getBoolean("queue", false)) }
+    LaunchedEffect(tab, queueOpen) { ui.edit().putInt("tab", tab).putBoolean("queue", queueOpen).apply() }
     var menu by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
     var granted by remember { mutableIntStateOf(0) }
@@ -340,8 +345,11 @@ fun Tile(kind: String, m: Modifier) {
 @Composable
 fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String?, onSearch: (String) -> Unit,
             modifier: Modifier, play: (List<Song>, Int) -> Unit) {
-    var section by rememberSaveable { mutableStateOf("") }
-    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    val ui = remember { ctx.getSharedPreferences("ui", 0) }
+    var section by remember { mutableStateOf(ui.getString("section", "")!!) }
+    var group by remember { mutableStateOf(ui.getString("group", null)) }
+    LaunchedEffect(section, group) { ui.edit().putString("section", section).putString("group", group).apply() }
     fun back() { if (group != null) group = null else section = "" }
     BackHandler(section != "") { back() }
     val tiles = listOf("songs" to "Canciones", "albums" to "Álbumes", "artists" to "Artistas",
@@ -445,23 +453,45 @@ fun Info(song: Song?) {
     }
 }
 
+private val artCache = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
+fun art(c: Context, uri: String?, px: Int): Bitmap {
+    val key = "$uri@$px"
+    artCache.get(key)?.let { return it }
+    val b = runCatching { c.contentResolver.loadThumbnail(Uri.parse(uri!!), Size(px, px), null) }.getOrNull()
+        ?: Bitmap.createScaledBitmap(BitmapFactory.decodeResource(c.resources, R.drawable.w_unknown), px, px, true)
+    artCache.put(key, b)
+    return b
+}
+
+fun blur(src: Bitmap): Bitmap {
+    val n = 120
+    var a = IntArray(n * n)
+    var o = IntArray(n * n)
+    Bitmap.createScaledBitmap(src, n, n, true).getPixels(a, 0, n, 0, 0, n, n)
+    repeat(6) {
+        for (y in 0 until n) for (x in 0 until n) {
+            var r = 0; var g = 0; var b = 0
+            for (k in -4..4) {
+                val c = a[y * n + (x + k).coerceIn(0, n - 1)]
+                r += c shr 16 and 255; g += c shr 8 and 255; b += c and 255
+            }
+            o[x * n + y] = android.graphics.Color.rgb(r / 9, g / 9, b / 9)
+        }
+        a = o.also { o = a }
+    }
+    return Bitmap.createBitmap(a, n, n, Bitmap.Config.ARGB_8888)
+}
+
 @Composable
-fun Cover(song: Song?, m: Modifier) {
+fun Cover(song: Song?, m: Modifier, px: Int = 600) {
     val ctx = LocalContext.current
     val img by produceState<ImageBitmap?>(null, song?.uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.loadThumbnail(Uri.parse(song!!.uri), Size(800, 800), null).asImageBitmap() }.getOrNull()
-        }
+        value = withContext(Dispatchers.IO) { art(ctx, song?.uri, px).asImageBitmap() }
     }
-    val b = img
-    if (b != null) Image(b, null, m, contentScale = ContentScale.Crop)
-    else Canvas(m.background(Color(0xFFE4E3DC))) {
-        val r = size.width
-        drawCircle(Color(0xFF222222), r * .12f, Offset(r / 2, 0f))
-        drawCircle(Color(0xFF222222), r * .2f)
-        drawCircle(Color(0xFFCCCCCC), r * .15f)
-        drawCircle(Color(0xFF222222), r * .015f)
-    }
+    img?.let { Image(it, null, m, contentScale = ContentScale.Crop) } ?: Box(m)
 }
 
 @Composable
@@ -469,21 +499,17 @@ fun Reflection(song: Song?, m: Modifier) {
     val ctx = LocalContext.current
     val pair by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, song?.uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val full = ctx.contentResolver.loadThumbnail(Uri.parse(song!!.uri), Size(600, 600), null)
-                val tiny = android.graphics.Bitmap.createScaledBitmap(full, 28, 28, true)
-                full.asImageBitmap() to android.graphics.Bitmap.createScaledBitmap(tiny, 112, 112, true).asImageBitmap()
-            }.getOrNull()
+            val full = art(ctx, song?.uri, 600)
+            full.asImageBitmap() to blur(full).asImageBitmap()
         }
     }
     @Composable fun Faded(img: ImageBitmap, vararg stops: Pair<Float, Color>) {
         Image(img, null, Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn) }
-            .graphicsLayer { scaleY = -1f }, contentScale = ContentScale.Crop)
+            .graphicsLayer { scaleY = -1f }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
     }
     val p = pair
-    if (p == null) Cover(song, m.graphicsLayer { scaleY = -1f; alpha = 0.2f })
-    else Box(m) {
+    if (p == null) Box(m) else Box(m) {
         Faded(p.first, 0f to Color(0x66000000), 0.35f to Color.Transparent)
         Faded(p.second, 0.05f to Color.Transparent, 0.3f to Color(0x55000000), 0.8f to Color.Transparent)
     }
@@ -528,7 +554,10 @@ fun SongList(list: List<Song>, current: Song?, modifier: Modifier, onClick: (Int
                     }
                     Text(song.artist, fontSize = 14.sp, maxLines = 1)
                 }
-                Text(time(song.ms), Modifier.align(Alignment.Bottom), fontSize = 14.sp)
+                Column(horizontalAlignment = Alignment.End) {
+                    Cover(song, Modifier.size(38.dp), 112)
+                    Text(time(song.ms), fontSize = 14.sp)
+                }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
         }
