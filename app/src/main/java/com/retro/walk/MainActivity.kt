@@ -39,6 +39,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.CornerRadius
 import kotlinx.coroutines.*
 
 data class Song(val uri: String, val title: String, val artist: String, val album: String, val added: Long, val ms: Long) {
@@ -195,21 +204,20 @@ fun App() {
                 }
             }
             if (tab == 1) {
-                search?.let { q ->
-                    BasicTextField(q, { search = it }, Modifier.fillMaxWidth().padding(16.dp).border(1.dp, Color.Gray).padding(10.dp),
-                        textStyle = TextStyle(Color.White, 18.sp), cursorBrush = SolidColor(Color.White), singleLine = true)
-                }
-                val shown = songs.filter { search.isNullOrBlank() || (it.title + it.artist).contains(search!!, true) }
-                SongList(shown, current, Modifier.weight(1f)) { play(shown, it) }
+                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f)) { l, i -> play(l, i) }
             } else if (queueOpen) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(current, Modifier.size(56.dp))
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text("Reproduciendo", fontSize = 14.sp)
-                        Text("Cola de reproducción", fontSize = 34.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val fade = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { delay(80); fade.animateTo(1f, tween(220)) }
+                Column(Modifier.weight(1f).graphicsLayer { alpha = fade.value }) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tile("songsDisc", Modifier.size(56.dp))
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("Reproduciendo", fontSize = 14.sp)
+                            Text("Cola de reproducción", fontSize = 34.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+                    SongList(queue, current, Modifier.weight(1f)) { player?.seekTo(it, 0L); player?.play() }
                 }
-                SongList(queue, current, Modifier.weight(1f)) { player?.seekTo(it, 0L); player?.play() }
                 controls()
             } else if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) {
                 Row(Modifier.weight(1f)) {
@@ -229,51 +237,159 @@ fun App() {
 fun Ico(kind: String, size: Dp, alpha: Float = 1f, onClick: () -> Unit) {
     Canvas(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick).padding(size * 0.18f).alpha(alpha)) {
         val u = this.size.width / 100f
-        val c = Color(0xEEFFFFFF)
-        val line = Stroke(8 * u, cap = StrokeCap.Round)
-        fun l(x: Int, y: Int, a: Int, b: Int) = drawLine(c, Offset(x * u, y * u), Offset(a * u, b * u), 8 * u, StrokeCap.Round)
-        fun path(vararg v: Int, fill: Boolean = false) {
-            val p = Path().apply { moveTo(v[0] * u, v[1] * u); for (i in 2 until v.size step 2) lineTo(v[i] * u, v[i + 1] * u) }
-            drawPath(p, c, style = if (fill) Fill else line)
+        translate(0f, 7 * u) { glyph(kind, SolidColor(Color(0xB0000000)), u) }
+        glyph(kind, Brush.verticalGradient(listOf(Color.White, Color(0xFFE8ECF0), Color(0xFF8E98A4)), 0f, 100 * u), u)
+    }
+}
+
+fun DrawScope.glyph(kind: String, c: Brush, u: Float) {
+    val line = Stroke(10 * u, cap = StrokeCap.Round)
+    fun l(x: Int, y: Int, a: Int, b: Int) = drawLine(c, Offset(x * u, y * u), Offset(a * u, b * u), 10 * u, StrokeCap.Round)
+    fun path(vararg v: Int, fill: Boolean = false) {
+        val p = Path().apply { moveTo(v[0] * u, v[1] * u); for (i in 2 until v.size step 2) lineTo(v[i] * u, v[i + 1] * u) }
+        drawPath(p, c, style = if (fill) Fill else line)
+    }
+    when (kind) {
+        "search" -> { drawCircle(c, 28 * u, Offset(40 * u, 40 * u), style = line); l(62, 62, 90, 90) }
+        "queue", "close" -> {
+            for (y in listOf(20, 50, 80)) l(45, y, 92, y)
+            if (kind == "queue") path(5, 5, 30, 20, 5, 35, fill = true) else { l(5, 8, 28, 32); l(28, 8, 5, 32) }
         }
-        when (kind) {
-            "search" -> { drawCircle(c, 28 * u, Offset(40 * u, 40 * u), style = line); l(62, 62, 90, 90) }
-            "queue", "close" -> {
-                for (y in listOf(20, 50, 80)) { l(45, y, 92, y) }
-                if (kind == "queue") path(5, 5, 30, 20, 5, 35, fill = true) else { l(5, 8, 28, 32); l(28, 8, 5, 32) }
+        "menu" -> for (y in listOf(18, 50, 82)) drawCircle(c, 9 * u, Offset(50 * u, y * u))
+        "star", "starOn" -> path(50, 5, 62, 37, 96, 38, 69, 59, 79, 93, 50, 73, 21, 93, 31, 59, 4, 38, 38, 37, 50, 5, fill = kind == "starOn")
+        "shuffle" -> { path(5, 75, 30, 75, 65, 25, 92, 25); path(5, 25, 30, 25, 65, 75, 92, 75); path(80, 13, 93, 25, 80, 37); path(80, 63, 93, 75, 80, 87) }
+        "repeat", "repeat1" -> {
+            path(85, 20, 25, 20, 10, 35, 10, 60, 25, 75, 80, 75); path(68, 60, 88, 75, 68, 90)
+            if (kind == "repeat1") path(52, 35, 62, 30, 62, 65)
+        }
+        "back" -> path(65, 15, 30, 50, 65, 85)
+        "infinite" -> {
+            val p = Path().apply {
+                moveTo(90 * u, 28 * u); cubicTo(62 * u, 15 * u, 42 * u, 85 * u, 20 * u, 75 * u)
+                cubicTo(0f, 65 * u, 0f, 35 * u, 20 * u, 25 * u); cubicTo(42 * u, 15 * u, 62 * u, 85 * u, 90 * u, 72 * u)
             }
-            "menu" -> for (y in listOf(18, 50, 82)) drawCircle(c, 8 * u, Offset(50 * u, y * u))
-            "star", "starOn" -> path(50, 5, 62, 37, 96, 38, 69, 59, 79, 93, 50, 73, 21, 93, 31, 59, 4, 38, 38, 37, 50, 5, fill = kind == "starOn")
-            "shuffle" -> { path(5, 75, 30, 75, 65, 25, 92, 25); path(5, 25, 30, 25, 65, 75, 92, 75); path(80, 13, 93, 25, 80, 37); path(80, 63, 93, 75, 80, 87) }
-            "repeat", "repeat1" -> {
-                path(85, 20, 25, 20, 10, 35, 10, 60, 25, 75, 80, 75); path(68, 60, 88, 75, 68, 90)
-                if (kind == "repeat1") path(52, 35, 62, 30, 62, 65)
-            }
-            "infinite" -> {
-                val p = Path().apply {
-                    moveTo(90 * u, 28 * u); cubicTo(62 * u, 15 * u, 42 * u, 85 * u, 20 * u, 75 * u)
-                    cubicTo(0f, 65 * u, 0f, 35 * u, 20 * u, 25 * u); cubicTo(42 * u, 15 * u, 62 * u, 85 * u, 90 * u, 72 * u)
-                }
-                drawPath(p, c, style = Stroke(10 * u, cap = StrokeCap.Round))
-            }
+            drawPath(p, c, style = Stroke(12 * u, cap = StrokeCap.Round))
         }
     }
 }
 
 @Composable
 fun Round(kind: String, size: Dp, onClick: () -> Unit) {
-    Canvas(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick)) {
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    Canvas(Modifier.size(size).clickable(source, null, onClick = onClick)) {
         val u = this.size.width / 100f
-        val c = Color(0xCCFFFFFF)
-        drawCircle(c, 48 * u, style = Stroke(2.5f * u))
-        fun tri(x: Float, w: Float) = drawPath(Path().apply {
-            moveTo(x * u, 34 * u); lineTo((x + w) * u, 50 * u); lineTo(x * u, 66 * u); close() }, c)
-        fun bar(x: Float, w: Float) = drawRect(c, Offset(x * u, 34 * u), androidx.compose.ui.geometry.Size(w * u, 32 * u))
+        val mid = Offset(50 * u, 50 * u)
+        drawCircle(Color(0x80000000), 46 * u, Offset(50 * u, 54 * u))
+        drawCircle(Brush.verticalGradient(if (down) listOf(Color(0x99000000), Color(0x33FFFFFF))
+            else listOf(Color(0x66FFFFFF), Color(0x55000000))), 46 * u, mid)
+        drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFF6D7580), Color(0xFFD0D6DC))), 46 * u, mid, style = Stroke(4 * u))
+        drawOval(Brush.verticalGradient(listOf(Color(0x77FFFFFF), Color.Transparent), 8 * u, 46 * u),
+            Offset(18 * u, 8 * u), androidx.compose.ui.geometry.Size(64 * u, 38 * u))
+        fun symbol(c: Brush) {
+            fun tri(x: Float, w: Float) = drawPath(Path().apply {
+                moveTo(x * u, 34 * u); lineTo((x + w) * u, 50 * u); lineTo(x * u, 66 * u); close() }, c)
+            fun bar(x: Float, w: Float) = drawRect(c, Offset(x * u, 34 * u), androidx.compose.ui.geometry.Size(w * u, 32 * u))
+            when (kind) {
+                "play" -> tri(39f, 29f)
+                "pause" -> { bar(37f, 8f); bar(55f, 8f) }
+                "next" -> { tri(29f, 20f); tri(49f, 20f); bar(69f, 5f) }
+                "prev" -> { bar(26f, 5f); tri(51f, -20f); tri(71f, -20f) }
+            }
+        }
+        translate(0f, 2.5f * u) { symbol(SolidColor(Color(0x99000000))) }
+        symbol(Brush.verticalGradient(listOf(Color.White, Color(0xFFAAB4BE)), 34 * u, 66 * u))
+    }
+}
+
+@Composable
+fun Tile(kind: String, m: Modifier) {
+    val base = when (kind) {
+        "albums" -> Color(0xFF2E6B3A); "artists" -> Color(0xFF9C1F6A); "new" -> Color(0xFFB88A12)
+        "fav" -> Color(0xFFA8321E); "songs" -> Color(0xFF12548C); else -> Color(0xFF555B63)
+    }
+    Canvas(m.clip(RoundedCornerShape(6.dp))) {
+        val u = size.width / 100f
+        fun at(x: Int, y: Int) = Offset(x * u, y * u)
+        val metal = Brush.linearGradient(listOf(Color.White, Color(0xFF777F88), Color(0xFFDDE2E6)))
+        drawRect(Brush.verticalGradient(listOf(base, Color.Black)))
         when (kind) {
-            "play" -> tri(39f, 29f)
-            "pause" -> { bar(37f, 8f); bar(55f, 8f) }
-            "next" -> { tri(29f, 20f); tri(49f, 20f); bar(69f, 5f) }
-            "prev" -> { bar(26f, 5f); tri(51f, -20f); tri(71f, -20f) }
+            "songs" -> listOf(35, 60, 45, 75, 55).forEachIndexed { i, h ->
+                drawRoundRect(metal, at(14 + i * 15, 82 - h), androidx.compose.ui.geometry.Size(11 * u, h * u))
+            }
+            "artists" -> {
+                drawLine(metal, at(50, 55), at(50, 92), 9 * u)
+                drawRoundRect(metal, at(33, 12), androidx.compose.ui.geometry.Size(34 * u, 52 * u), CornerRadius(17 * u))
+                for (y in 22..52 step 8) drawLine(Color(0x88000000), at(35, y), at(65, y), 2 * u)
+            }
+            "fav" -> glyph("starOn", metal, u)
+            else -> {
+                drawCircle(Color(0xFF0C0C0C), 40 * u, at(50, 50))
+                for (r in 20..36 step 4) drawCircle(Color(0x33FFFFFF), r * u, at(50, 50), style = Stroke(u))
+                drawCircle(base, 14 * u, at(50, 50)); drawCircle(metal, 4 * u, at(50, 50))
+                if (kind == "new") { drawLine(metal, at(92, 8), at(68, 52), 5 * u, StrokeCap.Round) }
+            }
+        }
+        drawRect(Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color.Transparent), 0f, 48 * u),
+            size = androidx.compose.ui.geometry.Size(100 * u, 48 * u))
+    }
+}
+
+@Composable
+fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String?, onSearch: (String) -> Unit,
+            modifier: Modifier, play: (List<Song>, Int) -> Unit) {
+    var section by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    fun back() { if (group != null) group = null else section = "" }
+    BackHandler(section != "") { back() }
+    val tiles = listOf("songs" to "Canciones", "albums" to "Álbumes", "artists" to "Artistas",
+        "new" to "Añadidas recientemente", "fav" to "Favoritos")
+    fun key(s: Song) = if (section == "albums") s.album.ifBlank { "Sin álbum" } else s.artist
+    Column(modifier) {
+        if (search != null) {
+            BasicTextField(search, onSearch, Modifier.fillMaxWidth().padding(16.dp).border(1.dp, Color.Gray).padding(10.dp),
+                textStyle = TextStyle(Color.White, 18.sp), cursorBrush = SolidColor(Color.White), singleLine = true)
+            val found = songs.filter { (it.title + " " + it.artist).contains(search, true) }
+            SongList(found, current, Modifier.weight(1f)) { play(found, it) }
+        } else if (section == "") {
+            Text("Mi música", Modifier.padding(16.dp), fontSize = 28.sp)
+            LazyVerticalGrid(GridCells.Adaptive(100.dp), contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tiles.size) { i ->
+                    Column(Modifier.clickable { section = tiles[i].first }) {
+                        Tile(tiles[i].first, Modifier.fillMaxWidth().aspectRatio(1f))
+                        Text(tiles[i].second, fontSize = 13.sp, maxLines = 2)
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ico("back", 48.dp) { back() }
+                Column {
+                    Text("MI MÚSICA", fontSize = 12.sp)
+                    Text(group ?: tiles.first { it.first == section }.second, fontSize = 22.sp, maxLines = 1)
+                }
+            }
+            val grouped = section == "albums" || section == "artists"
+            if (grouped && group == null) {
+                val names = remember(songs, section) { songs.groupingBy { key(it) }.eachCount().toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(names) { _, n ->
+                        Column(Modifier.fillMaxWidth().clickable { group = n.first }.padding(16.dp, 8.dp)) {
+                            Text(n.first, fontSize = 19.sp, maxLines = 1)
+                            Text("Canciones: ${n.second}", fontSize = 14.sp)
+                        }
+                    }
+                }
+            } else {
+                val list = when (section) {
+                    "new" -> songs.sortedByDescending { it.added }
+                    "fav" -> songs.filter { it.uri in favs }
+                    "songs" -> songs
+                    else -> songs.filter { key(it) == group }
+                }
+                SongList(list, current, Modifier.weight(1f)) { play(list, it) }
+            }
         }
     }
 }
@@ -294,10 +410,11 @@ fun Transport(s: State, p: MediaController?) {
         }) {
             val y = size.height / 2
             val x = 10.dp.toPx() + f * (size.width - 20.dp.toPx())
-            drawLine(Color(0x66FFFFFF), Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
-            drawLine(Color(0x99FFFFFF), Offset(0f, y), Offset(x, y), 4.dp.toPx())
-            drawCircle(Color.White, 9.dp.toPx(), Offset(x, y), style = Stroke(1.5.dp.toPx()))
-            drawCircle(Color.White, 4.dp.toPx(), Offset(x, y))
+            drawLine(Color(0xAA000000), Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
+            drawLine(Color(0xCCFFFFFF), Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+            drawCircle(Color(0x88000000), 10.dp.toPx(), Offset(x, y + 2.dp.toPx()))
+            drawCircle(Brush.verticalGradient(listOf(Color.White, Color(0xFF7D8691)), y - 10.dp.toPx(), y + 10.dp.toPx()), 10.dp.toPx(), Offset(x, y))
+            drawCircle(Color(0xFF30363D), 3.dp.toPx(), Offset(x, y))
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(s.pos)); Text(time(s.dur)) }
     }
@@ -365,7 +482,14 @@ fun SongList(list: List<Song>, current: Song?, modifier: Modifier, onClick: (Int
     LazyColumn(modifier.fillMaxWidth(), state) {
         itemsIndexed(list) { i, song ->
             Row(Modifier.fillMaxWidth().clickable { onClick(i) }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(16.dp, 30.dp).background(Color(0x33FFFFFF)))
+                Canvas(Modifier.size(16.dp, 30.dp)) {
+                    drawRoundRect(Brush.horizontalGradient(listOf(Color(0x99FFFFFF), Color(0x22FFFFFF))), cornerRadius = CornerRadius(4.dp.toPx()))
+                    for (k in 1..3) {
+                        val x = size.width * k / 4
+                        drawLine(Color(0x99000000), Offset(x, 6f), Offset(x, size.height - 6f), 3f)
+                        drawLine(Color(0x88FFFFFF), Offset(x + 3f, 6f), Offset(x + 3f, size.height - 6f), 2f)
+                    }
+                }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Row {
                         if (song.uri == current?.uri) Text("▶ ", color = Color(0xFF66E020), fontSize = 14.sp)
