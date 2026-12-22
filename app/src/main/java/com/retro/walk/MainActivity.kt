@@ -51,6 +51,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import kotlinx.coroutines.*
 
 data class Song(val uri: String, val title: String, val artist: String, val album: String, val added: Long, val ms: Long) {
@@ -209,13 +212,13 @@ fun App() {
                 }
             }
             if (tab == 1) {
-                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f)) { l, i -> play(l, i) }
+                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f).fillMaxWidth().background(Color(0xFF121212))) { l, i -> play(l, i) }
             } else if (queueOpen) {
                 val fade = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { delay(80); fade.animateTo(1f, tween(220)) }
                 Column(Modifier.weight(1f).graphicsLayer { alpha = fade.value }) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tile("songsDisc", Modifier.size(56.dp))
+                        Image(painterResource(R.drawable.w_t_new), null, Modifier.size(56.dp))
                         Column(Modifier.padding(start = 12.dp)) {
                             Text("Reproduciendo", fontSize = 14.sp)
                             Text("Cola de reproducción", fontSize = 34.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -351,13 +354,22 @@ fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String
             val found = songs.filter { (it.title + " " + it.artist).contains(search, true) }
             SongList(found, current, Modifier.weight(1f)) { play(found, it) }
         } else if (section == "") {
-            Text("Mi música", Modifier.padding(16.dp), fontSize = 28.sp)
-            LazyVerticalGrid(GridCells.Adaptive(100.dp), contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(170.dp)) {
+                Image(painterResource(R.drawable.w_header), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Text("Mi música", Modifier.align(Alignment.BottomStart).padding(16.dp), fontSize = 32.sp)
+            }
+            val photos = listOf(R.drawable.w_t_songs, R.drawable.w_t_albums, R.drawable.w_t_artists, R.drawable.w_t_new, R.drawable.w_t_fav)
+            val counts = listOf(songs.size, songs.map { it.album }.distinct().size, songs.map { it.artist }.distinct().size,
+                songs.size, songs.count { it.uri in favs })
+            LazyVerticalGrid(GridCells.Fixed(if (LocalConfiguration.current.screenWidthDp > 600) 5 else 3), contentPadding = PaddingValues(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(tiles.size) { i ->
-                    Column(Modifier.clickable { section = tiles[i].first }) {
-                        Tile(tiles[i].first, Modifier.fillMaxWidth().aspectRatio(1f))
-                        Text(tiles[i].second, fontSize = 13.sp, maxLines = 2)
+                    Box(Modifier.aspectRatio(1f).border(1.dp, Color(0x55FFFFFF)).clickable { section = tiles[i].first }) {
+                        Image(painterResource(photos[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(5.dp)) {
+                            Text(if (tiles[i].first == "new") "Recientes" else tiles[i].second, fontSize = 13.sp, maxLines = 1)
+                            Text("${counts[i]}", fontSize = 12.sp, color = Color.LightGray)
+                        }
                     }
                 }
             }
@@ -402,7 +414,6 @@ fun Transport(s: State, p: MediaController?) {
             Round("next", 64.dp) { p?.seekToNext() }
         }
         val f = if (s.dur > 0) (s.pos.toFloat() / s.dur).coerceIn(0f, 1f) else 0f
-        val knob = painterResource(R.drawable.w_dot)
         Canvas(Modifier.fillMaxWidth().height(36.dp).pointerInput(p, s.dur) {
             detectTapGestures { p?.seekTo((it.x / size.width * s.dur).toLong()) }
         }.pointerInput(p, s.dur) {
@@ -410,10 +421,13 @@ fun Transport(s: State, p: MediaController?) {
         }) {
             val y = size.height / 2
             val x = 10.dp.toPx() + f * (size.width - 20.dp.toPx())
-            drawLine(Color(0xAA000000), Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
-            drawLine(Color(0xCCFFFFFF), Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
-            val d = 22.dp.toPx()
-            translate(x - d / 2, y - d / 2) { with(knob) { draw(androidx.compose.ui.geometry.Size(d, d)) } }
+            val h = 5.dp.toPx()
+            drawLine(Color(0x99000000), Offset(0f, y + 2.dp.toPx()), Offset(size.width, y + 2.dp.toPx()), h)
+            drawLine(Color(0x66FFFFFF), Offset(0f, y), Offset(size.width, y), h)
+            drawLine(Brush.verticalGradient(listOf(Color.White, Color(0xFFB8BEC4)), y - h / 2, y + h / 2), Offset(0f, y), Offset(x, y), h)
+            drawCircle(Color(0x665FA8B8), 14.dp.toPx(), Offset(x, y))
+            drawCircle(Color(0xAA9FD0DC), 14.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+            drawCircle(Color.White, 5.dp.toPx(), Offset(x, y))
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(s.pos)); Text(time(s.dur)) }
     }
@@ -451,6 +465,31 @@ fun Cover(song: Song?, m: Modifier) {
 }
 
 @Composable
+fun Reflection(song: Song?, m: Modifier) {
+    val ctx = LocalContext.current
+    val pair by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, song?.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val full = ctx.contentResolver.loadThumbnail(Uri.parse(song!!.uri), Size(600, 600), null)
+                val tiny = android.graphics.Bitmap.createScaledBitmap(full, 28, 28, true)
+                full.asImageBitmap() to android.graphics.Bitmap.createScaledBitmap(tiny, 112, 112, true).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    @Composable fun Faded(img: ImageBitmap, vararg stops: Pair<Float, Color>) {
+        Image(img, null, Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn) }
+            .graphicsLayer { scaleY = -1f }, contentScale = ContentScale.Crop)
+    }
+    val p = pair
+    if (p == null) Cover(song, m.graphicsLayer { scaleY = -1f; alpha = 0.2f })
+    else Box(m) {
+        Faded(p.first, 0f to Color(0x66000000), 0.35f to Color.Transparent)
+        Faded(p.second, 0.05f to Color.Transparent, 0.3f to Color(0x55000000), 0.8f to Color.Transparent)
+    }
+}
+
+@Composable
 fun Flow(list: List<Song>, s: State, p: MediaController?, modifier: Modifier) {
     val pager = rememberPagerState { list.size }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
@@ -469,7 +508,7 @@ fun Flow(list: List<Song>, s: State, p: MediaController?, modifier: Modifier) {
             }) {
                 Cover(list.getOrNull(i), Modifier.size(side))
                 Spacer(Modifier.height(8.dp))
-                Cover(list.getOrNull(i), Modifier.size(side).graphicsLayer { scaleY = -1f; alpha = 0.2f })
+                Reflection(list.getOrNull(i), Modifier.size(side))
             }
         }
     }
