@@ -179,10 +179,10 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes)) {
         if (!visual) WaveLayer()
-        Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
+        Column(Modifier.fillMaxSize().then(if (visual) Modifier else Modifier.systemBarsPadding().displayCutoutPadding())) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             if (visual) {
-                Box(Modifier.refocus(visual)) { VisualizerScreen(current, s, player, tint) { visual = false } }
+                Box { VisualizerScreen(current, s, player, tint) { visual = false } }
                 return@CompositionLocalProvider
             }
             Row(Modifier.fillMaxWidth().background(Color.Black).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -283,6 +283,10 @@ fun App() {
             }
         }
     }
+        DeleteHost { gone ->
+            player?.let { p -> for (i in p.mediaItemCount - 1 downTo 0) if (p.getMediaItemAt(i).mediaId == gone.uri) p.removeMediaItem(i) }
+            granted++
+        }
         NoticeBox(Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
     }
 }
@@ -574,12 +578,13 @@ fun Flow(list: List<Song>, s: State, p: MediaController?, modifier: Modifier) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SongList(list: List<Song>, current: Song?, modifier: Modifier, onClick: (Int) -> Unit) {
     val state = rememberLazyListState(maxOf(list.indexOf(current) - 1, 0))
     LazyColumn(modifier.fillMaxWidth(), state) {
         itemsIndexed(list) { i, song ->
-            Row(Modifier.fillMaxWidth().clickable { onClick(i) }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(i) }, onLongClick = { DeleteAsk.song = song }).padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.w_grip), null, Modifier.size(16.dp, 30.dp), alpha = 0.5f)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Row {

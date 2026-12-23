@@ -145,17 +145,20 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, c
     val time by produceState(0f) { while (true) withFrameNanos { value = (it % 1_000_000_000_000L) / 1e9f } }
     val smooth = remember { floatArrayOf(0f, 0f, 0f) }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color.Black).displayCutoutPadding()) {
+        Row(Modifier.fillMaxWidth().glass().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico("back", 40.dp) { close() }
-            Text(listOf("Ondas XMB", "Barras PSP", "Cinta PS Vita")[style], Modifier.weight(1f), fontSize = 18.sp)
-            Text("Letra", Modifier.clickable { lyrics = !lyrics; store.edit().putBoolean("lyrics", lyrics).apply() }.padding(10.dp),
-                color = if (lyrics) Color(0xFF7FE8FF) else Color.Gray)
+            Text(listOf("Ondas XMB", "Barras PSP", "Cinta PS Vita")[style], Modifier.weight(1f), fontSize = 18.sp, maxLines = 1)
+            if (lyrics) Text("Importar", Modifier.padding(end = 8.dp).clickable { pick.launch(arrayOf("*/*")) }.glass().padding(14.dp, 8.dp))
+            Text("Letra", Modifier.clickable { lyrics = !lyrics; store.edit().putBoolean("lyrics", lyrics).apply() }.glass().padding(14.dp, 8.dp),
+                color = if (lyrics) Color(0xFF7FE8FF) else Color.White)
         }
         Box(Modifier.weight(1f).fillMaxWidth().clickable { style = (style + 1) % 3; store.edit().putInt("style", style).apply() }) {
             if (style == 2) {
                 androidx.compose.ui.viewinterop.AndroidView(factory = { RibbonView(it, color) },
                     modifier = Modifier.fillMaxSize(), update = { it.tint = color }, onRelease = { it.onPause() })
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                    0f to Color.Black, 0.3f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color.Black)))
             } else Canvas(Modifier.fillMaxSize()) {
                 val t = time
                 val now = floatArrayOf(Levels.bass, Levels.mid, Levels.high)
@@ -181,38 +184,59 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, c
                     }
                 }
             }
-            if (lyrics) {
-                val lines = remember(text) { parseLrc(text) }
-                Column(Modifier.fillMaxSize().background(Color(0x66000000)).padding(16.dp),
-                    Arrangement.Center, Alignment.CenterHorizontally) {
-                    if (lines.isNotEmpty()) {
-                        val i = lines.indexOfLast { it.first <= s.pos }
-                        for (k in i - 2..i + 2) Text(lines.getOrNull(k)?.second ?: " ", textAlign = TextAlign.Center,
-                            fontSize = if (k == i) 24.sp else 16.sp, color = if (k == i) Color.White else Color.LightGray,
-                            modifier = Modifier.padding(5.dp))
-                    } else if (text.isNotBlank()) {
-                        Text(text, Modifier.weight(1f).verticalScroll(rememberScrollState()), textAlign = TextAlign.Center, fontSize = 17.sp)
-                    } else Text("Esta canción no trae letra")
-                    Text("Cargar archivo .lrc", Modifier.clickable { pick.launch(arrayOf("*/*")) }.padding(12.dp), color = Color(0xFF7FE8FF))
-                }
+            if (lyrics) LyricsView(text, s)
+            val veil = remember { Animatable(1f) }
+            LaunchedEffect(style) { veil.snapTo(1f); delay(90); veil.animateTo(0f, tween(320)) }
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = veil.value)) })
+        }
+        val wide = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+        val buttons: @Composable () -> Unit = {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Round("prev", 46.dp) { p?.seekToPrevious() }
+                Round(if (s.playing) "pause" else "play", 56.dp) { p?.run { if (s.playing) pause() else play() } }
+                Round("next", 46.dp) { p?.seekToNext() }
             }
         }
-        Column(Modifier.fillMaxWidth().glass()) {
-            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cover(song, Modifier.size(58.dp), 180)
-                Box(Modifier.padding(horizontal = 10.dp).size(3.dp, 56.dp).background(Color(0xFFC030FF)))
+        Column(Modifier.fillMaxWidth().glass().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Cover(song, Modifier.size(42.dp), 140)
+                Box(Modifier.padding(horizontal = 8.dp).size(3.dp, 40.dp).background(Color(0xFFC030FF)))
                 Column(Modifier.weight(1f)) {
-                    Text(song?.title ?: "", fontSize = 18.sp, maxLines = 1)
-                    Text(song?.artist ?: "", fontSize = 14.sp, maxLines = 1)
-                    Text(song?.album ?: "", fontSize = 12.sp, maxLines = 1, color = Color.Gray)
+                    Text(song?.title ?: "", fontSize = 15.sp, maxLines = 1)
+                    Text(song?.artist ?: "", fontSize = 12.sp, maxLines = 1, color = Color.LightGray)
                 }
-                Text(if (panel) "⌄" else "⌃", Modifier.clickable { panel = !panel }.padding(12.dp), fontSize = 26.sp)
+                if (wide) buttons()
             }
-            if (panel) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                Round("prev", 56.dp) { p?.seekToPrevious() }
-                Round(if (s.playing) "pause" else "play", 70.dp) { p?.run { if (s.playing) pause() else play() } }
-                Round("next", 56.dp) { p?.seekToNext() }
-            }
+            if (!wide) buttons()
         }
+    }
+}
+
+@Composable
+fun LyricsView(text: String, s: State) {
+    val lines = remember(text) { parseLrc(text) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x66000000))) {
+        if (lines.isNotEmpty()) {
+            val current = lines.indexOfLast { it.first <= s.pos }
+            val list = rememberLazyListState()
+            LaunchedEffect(current) { if (current >= 0) list.animateScrollToItem(current) }
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(vertical = maxHeight / 2 - 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                itemsIndexed(lines) { k, line ->
+                    val focus by animateFloatAsState(if (k == current) 1f else 0f, tween(450), label = "l")
+                    Text(line.second, Modifier.padding(16.dp, 7.dp).graphicsLayer {
+                        scaleX = 0.75f + 0.25f * focus; scaleY = scaleX; alpha = 0.45f + 0.55f * focus
+                    }, fontSize = 22.sp, textAlign = TextAlign.Center)
+                }
+            }
+        } else if (text.isNotBlank()) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(s.pos, scroll.maxValue) {
+                if (s.dur > 0) scroll.animateScrollTo((scroll.maxValue * s.pos / s.dur).toInt(), tween(600, easing = LinearEasing))
+            }
+            Text(text, Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp, maxHeight / 3),
+                textAlign = TextAlign.Center, fontSize = 18.sp)
+        } else Text("Esta canción no trae letra. Toca Importar para cargar un .lrc", Modifier.align(Alignment.Center).padding(24.dp),
+            textAlign = TextAlign.Center)
     }
 }
