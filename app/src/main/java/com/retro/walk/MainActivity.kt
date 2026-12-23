@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
 }
 
 
-fun toast(c: Context, t: String) = Toast.makeText(c, t, Toast.LENGTH_SHORT).show()
+fun toast(c: Context, t: String) { Notice.text = t; Notice.count++ }
 fun time(ms: Long) = "%02d:%02d".format(ms / 60000, ms / 1000 % 60)
 val palette = listOf(0xFF0A86A8, 0xFF7A06A0, 0xFF1F5E9C, 0xFF8A7A00, 0xFF231C68, 0xFF8A4450).map { Color(it) }
 
@@ -149,7 +149,7 @@ fun App() {
             s = State(if (same) s.queue else List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId },
                 p.currentMediaItemIndex, p.isPlaying, p.currentPosition, p.duration.coerceAtLeast(0),
                 p.shuffleModeEnabled, p.repeatMode)
-            delay(300)
+            delay(500)
         }
     }
 
@@ -176,11 +176,13 @@ fun App() {
 
     val pattern = ImageBitmap.imageResource(R.drawable.w_pattern)
     val stripes = remember(pattern) { ShaderBrush(ImageShader(pattern, TileMode.Repeated, TileMode.Repeated)) }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes).psWave().systemBarsPadding().displayCutoutPadding()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes)) {
+        if (!visual) WaveLayer()
+        Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             if (visual) {
-                Box(Modifier.refocus(visual)) { VisualizerScreen(current, s, player) { visual = false } }
+                Box(Modifier.refocus(visual)) { VisualizerScreen(current, s, player, tint) { visual = false } }
                 return@CompositionLocalProvider
             }
             Row(Modifier.fillMaxWidth().background(Color.Black).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -280,6 +282,8 @@ fun App() {
                 }
             }
         }
+    }
+        NoticeBox(Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
     }
 }
 
@@ -404,8 +408,8 @@ fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String
                 Text("Mi música", Modifier.align(Alignment.BottomStart).padding(16.dp), fontSize = 32.sp)
             }
             val photos = listOf(R.drawable.w_t_songs, R.drawable.w_t_albums, R.drawable.w_t_artists, R.drawable.w_t_new, R.drawable.w_t_fav)
-            val counts = listOf(songs.size, songs.map { it.album }.distinct().size, songs.map { it.artist }.distinct().size,
-                songs.size, songs.count { it.uri in favs })
+            val counts = remember(songs, favs) { listOf(songs.size, songs.map { it.album }.distinct().size, songs.map { it.artist }.distinct().size,
+                songs.size, songs.count { it.uri in favs }) }
             LazyVerticalGrid(GridCells.Fixed(if (LocalConfiguration.current.screenWidthDp > 600) 5 else 3), contentPadding = PaddingValues(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(tiles.size) { i ->

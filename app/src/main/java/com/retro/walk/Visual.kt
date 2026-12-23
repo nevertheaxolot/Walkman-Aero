@@ -52,8 +52,8 @@ fun DrawScope.waves(t: Float, boost: Float = 0f) {
         }
         val crest = Path().apply { addPath(path) }
         path.lineTo(w, h); path.lineTo(0f, h); path.close()
-        drawPath(path, Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x11FFFFFF)), h * 0.42f, h * 0.85f), blendMode = BlendMode.Overlay)
-        drawPath(crest, Color(0x66FFFFFF), style = Stroke(2f), blendMode = BlendMode.Overlay)
+        drawPath(path, Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x05FFFFFF)), h * 0.42f, h * 0.85f))
+        drawPath(crest, Color(0x44FFFFFF), style = Stroke(2f))
     }
 }
 
@@ -118,7 +118,7 @@ fun parseLrc(text: String): List<Pair<Long, String>> {
 }
 
 @Composable
-fun VisualizerScreen(song: Song?, s: State, p: MediaController?, close: () -> Unit) {
+fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, close: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val store = remember { ctx.getSharedPreferences("visual", 0) }
@@ -148,12 +148,15 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, close: () -> Un
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico("back", 40.dp) { close() }
-            Text(listOf("Ondas XMB", "Barras PSP", "Burbujas Vita")[style], Modifier.weight(1f), fontSize = 18.sp)
+            Text(listOf("Ondas XMB", "Barras PSP", "Cinta PS Vita")[style], Modifier.weight(1f), fontSize = 18.sp)
             Text("Letra", Modifier.clickable { lyrics = !lyrics; store.edit().putBoolean("lyrics", lyrics).apply() }.padding(10.dp),
                 color = if (lyrics) Color(0xFF7FE8FF) else Color.Gray)
         }
         Box(Modifier.weight(1f).fillMaxWidth().clickable { style = (style + 1) % 3; store.edit().putInt("style", style).apply() }) {
-            Canvas(Modifier.fillMaxSize()) {
+            if (style == 2) {
+                androidx.compose.ui.viewinterop.AndroidView(factory = { RibbonView(it, color) },
+                    modifier = Modifier.fillMaxSize(), update = { it.tint = color }, onRelease = { it.onPause() })
+            } else Canvas(Modifier.fillMaxSize()) {
                 val t = time
                 val now = floatArrayOf(Levels.bass, Levels.mid, Levels.high)
                 for (i in 0..2) smooth[i] += ((if (s.playing) now[i] else 0f) - smooth[i]) * 0.2f
@@ -175,32 +178,13 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, close: () -> Un
                         }
                     }
                     1 -> {
-                        val n = 20
-                        val bw = w / n
-                        for (i in 0 until n) {
-                            val level = if (i < 6) bass else if (i < 14) mid else high
-                            val v = (level * (0.65f + 0.35f * sin(t * 7 + i * 1.7f))).coerceIn(0.02f, 1f)
-                            val bh = h * .6f * v
-                            val at = Offset(i * bw + 3, h * .7f - bh)
-                            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFE6FFB0), Color(0xFF2ECC40), Color(0xFF0077AA)), at.y, h * .7f),
-                                at, Size(bw - 6, bh), androidx.compose.ui.geometry.CornerRadius(6f))
-                            drawRect(Color.White.copy(alpha = 0.35f), at, Size((bw - 6) / 2.5f, bh))
-                            drawRect(Brush.verticalGradient(listOf(Color(0x6633DDAA), Color.Transparent), h * .71f, h * .71f + bh * .5f),
-                                Offset(at.x, h * .71f), Size(bw - 6, bh * .5f))
-                        }
-                    }
-                    else -> {
-                        val colors = listOf(Color(0xFF39C6FF), Color(0xFF8CF04A), Color(0xFFFF6FD0), Color(0xFFFFC53D))
-                        for (i in 0..17) {
-                            val r = w * (.04f + (i % 5) * .015f) * (1f + (if (i % 2 == 0) bass else mid) * .9f)
-                            val y = h - ((t * (25 + i % 6 * 9) + i * 173f) % (h + r * 2)) + r
-                            val x = (i * .618f % 1f) * w + sin(t * .7f + i) * w * .05f
-                            bubble(x, y, r, colors[i % 4])
-                        }
+                        drawRect(Color.Black)
+                        pspBars(FloatArray(11) { i ->
+                            val level = if (i < 4) bass else if (i < 8) mid else high
+                            (level * (0.7f + 0.3f * sin(t * 6 + i * 2.3f))).coerceIn(0f, 1f)
+                        })
                     }
                 }
-                drawOval(Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color.Transparent), 0f, h * .22f),
-                    Offset(-w * .25f, -h * .2f), Size(w * 1.5f, h * .42f))
             }
             if (lyrics) {
                 val lines = remember(text) { parseLrc(text) }
@@ -218,7 +202,7 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, close: () -> Un
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Color(0xFF101010))) {
+        Column(Modifier.fillMaxWidth().glass()) {
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Cover(song, Modifier.size(58.dp), 180)
                 Box(Modifier.padding(horizontal = 10.dp).size(3.dp, 56.dp).background(Color(0xFFC030FF)))
