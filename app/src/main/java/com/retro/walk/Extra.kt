@@ -3,6 +3,8 @@ package com.retro.walk
 import android.content.Context
 import android.opengl.GLES20 as GL
 import android.opengl.GLSurfaceView
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -30,8 +32,13 @@ object Notice {
 
 @Composable
 fun NoticeBox(modifier: Modifier) {
-    LaunchedEffect(Notice.count) { delay(1800); Notice.text = "" }
-    if (Notice.text.isNotEmpty()) Text(Notice.text, modifier.padding(24.dp).glass().padding(22.dp, 14.dp), color = Color.White)
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Notice.count) {
+        if (Notice.count > 0) { visible = true; delay(1800); visible = false }
+    }
+    AnimatedVisibility(visible, modifier, enter = fadeIn(tween(280)), exit = fadeOut(tween(450))) {
+        Text(Notice.text, Modifier.padding(24.dp).glass().padding(22.dp, 14.dp), color = Color.White)
+    }
 }
 
 // Las ondas van en su propia capa (30 cuadros por segundo) para no redibujar toda la app
@@ -49,16 +56,16 @@ fun DrawScope.pspBars(levels: FloatArray) {
     for (i in 0 until columns) for (r in 0 until rows) {
         val on = r < (levels[i] * rows).toInt().coerceAtLeast(1)
         val c = if (r >= 8) Color(0xFFFF4A3D) else if (r >= 5) Color(0xFFFFA726) else Color(0xFF6FE6FF)
-        val at = Offset(i * cw + cw * 0.18f, size.height * 0.8f - (r + 1) * rh)
-        val box = Size(cw * 0.64f, rh * 0.5f)
-        val round = CornerRadius(box.height / 2)
+        val side = minOf(cw * 0.66f, rh * 0.78f)
+        val at = Offset(i * cw + (cw - side) / 2, size.height * 0.8f - (r + 1) * rh)
         if (on) {
-            drawRoundRect(c.copy(alpha = 0.25f), at - Offset(cw * 0.08f, rh * 0.2f),
-                Size(box.width + cw * 0.16f, box.height + rh * 0.4f), CornerRadius(rh))
-            drawRoundRect(c, at, box, round)
-            drawRoundRect(Color.White.copy(alpha = 0.85f), at + Offset(box.width * 0.25f, box.height * 0.2f),
-                Size(box.width * 0.5f, box.height * 0.6f), round)
-        } else drawRoundRect(c.copy(alpha = 0.1f), at, box, round)
+            for (g in 3 downTo 1) {
+                val grow = side * 0.12f * g
+                drawRect(c.copy(alpha = 0.3f / g), at - Offset(grow, grow), Size(side + grow * 2, side + grow * 2))
+            }
+            drawRect(Brush.verticalGradient(listOf(Color.White, c, c), at.y, at.y + side), at, Size(side, side))
+            drawRect(Color.White.copy(alpha = 0.55f), at + Offset(side * 0.15f, side * 0.1f), Size(side * 0.7f, side * 0.3f))
+        } else drawRect(c.copy(alpha = 0.12f), at, Size(side, side))
     }
 }
 
@@ -88,6 +95,7 @@ class RibbonView(context: Context, @Volatile var tint: Color) : GLSurfaceView(co
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         val vertex = context.assets.open("twist.vert").bufferedReader().readText()
+            .replace("precision lowp float;", "precision highp float;")
         val fragment = """
             precision mediump float;
             uniform vec3 tint;
@@ -99,8 +107,8 @@ class RibbonView(context: Context, @Volatile var tint: Color) : GLSurfaceView(co
                 if (v_Alpha < 0.0) discard;
                 float edge = clamp(abs(v_Normal.z * -1.5 + 1.5), 0.0, 1.4);
                 float shine = pow(min(edge, 1.0), 4.0);
-                float a = (0.12 + shine * 0.6) * v_Pos * min(v_PosY * 5.0, 1.0);
-                gl_FragColor = vec4(mix(tint, vec3(1.0), shine * 0.7), a);
+                float a = (0.38 + shine * 0.6) * v_Pos * min(v_PosY * 5.0, 1.0);
+                gl_FragColor = vec4(mix(vec3(0.15, 0.6, 1.0), vec3(0.85, 0.97, 1.0), shine * 0.8), a);
             }
         """
         program = GL.glCreateProgram()
@@ -115,13 +123,24 @@ class RibbonView(context: Context, @Volatile var tint: Color) : GLSurfaceView(co
 
     override fun onDrawFrame(gl: GL10?) {
         time += 0.016f
-        GL.glClearColor(0f, 0f, 0f, 1f); GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        // fondo azul en degradado, dibujado en franjas
+        GL.glDisable(GL.GL_SCISSOR_TEST)
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        val bands = 96
+        for (i in 0 until bands) {
+            val f = i / (bands - 1f)
+            val y = height_ * i / bands
+            GL.glScissor(0, y, width_, height_ * (i + 1) / bands - y)
+            GL.glClearColor(0.01f + 0.01f * f, 0.07f + 0.23f * f, 0.22f + 0.43f * f, 1f)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        }
+        GL.glDisable(GL.GL_SCISSOR_TEST)
         GL.glUseProgram(program)
         fun at(name: String) = GL.glGetUniformLocation(program, name)
         GL.glUniform1f(at("aspect_ratio"), width_ / height_.toFloat())
-        GL.glUniform1f(at("brightness"), 0.85f + Levels.bass * 0.2f)
+        GL.glUniform1f(at("brightness"), 0.9f)
         GL.glUniform1f(at("scale"), 1f)
-        GL.glUniform2f(at("lrsum"), time * 0.003f, Levels.mid * 0.002f)
+        GL.glUniform2f(at("lrsum"), time * 0.003f, 0f)
         GL.glUniform4f(at("offset"), time * 0.0006f, time * 0.0004f, time * 0.0005f, 0f)
         GL.glUniform3f(at("tint"), tint.red, tint.green, tint.blue)
         GL.glEnable(GL.GL_BLEND); GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE)

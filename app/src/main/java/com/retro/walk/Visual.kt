@@ -171,11 +171,6 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, c
                 when (style) {
                     0 -> {
                         waves(t, bass)
-                        for (i in 0..50) {
-                            val x = (i * 97.3f + t * (10 + i % 7 * 4)) % w
-                            val y = h * .55f + sin(i * 12.9f + t * .4f) * h * .3f
-                            drawCircle(Color.White.copy(alpha = 0.25f + high * .7f), 2f + i % 3 + high * 5, Offset(x, y))
-                        }
                     }
                     1 -> {
                         drawRect(Color.Black)
