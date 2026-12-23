@@ -84,7 +84,20 @@ data class State(val queue: List<String> = emptyList(), val index: Int = 0, val 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.also {
+            it.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         setContent { App() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
     }
 }
 
@@ -164,7 +177,7 @@ fun App() {
     val pattern = ImageBitmap.imageResource(R.drawable.w_pattern)
     val stripes = remember(pattern) { ShaderBrush(ImageShader(pattern, TileMode.Repeated, TileMode.Repeated)) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes).systemBarsPadding()) {
+        0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes).psWave().systemBarsPadding().displayCutoutPadding()) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             if (visual) {
                 Box(Modifier.refocus(visual)) { VisualizerScreen(current, s, player) { visual = false } }
@@ -229,29 +242,42 @@ fun App() {
                     Ico("infinite", 56.dp) { visual = true }
                 }
             }
-            if (tab == 1) {
-                Library(songs, favs, current, search, { search = it }, Modifier.weight(1f).fillMaxWidth().refocus(tab).background(Color(0xFF121212))) { l, i -> play(l, i) }
-            } else if (queueOpen) {
-                Column(Modifier.weight(1f).refocus(queueOpen)) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.drawable.w_t_new), null, Modifier.size(56.dp))
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("Reproduciendo", fontSize = 14.sp)
-                            Text("Cola de reproducción", fontSize = 34.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val wide = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+            Column(Modifier.weight(1f).fillMaxWidth().refocus(tab to queueOpen)) {
+                if (tab == 1) {
+                    Library(songs, favs, current, search, { search = it }, Modifier.weight(1f).fillMaxWidth().background(Color(0xCC101010))) { l, i -> play(l, i) }
+                } else if (queueOpen) {
+                    val list: @Composable (Modifier) -> Unit = { m ->
+                        Column(m) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = if (wide) 6.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Image(painterResource(R.drawable.w_t_new), null, Modifier.size(if (wide) 40.dp else 56.dp))
+                                Column(Modifier.padding(start = 12.dp)) {
+                                    Text("Reproduciendo", fontSize = 13.sp)
+                                    Text("Cola de reproducción", fontSize = if (wide) 24.sp else 34.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            SongList(queue, current, Modifier.weight(1f)) { player?.seekTo(it, 0L); player?.play() }
                         }
                     }
-                    SongList(queue, current, Modifier.weight(1f)) { player?.seekTo(it, 0L); player?.play() }
+                    if (wide) Row(Modifier.weight(1f)) {
+                        list(Modifier.weight(1.1f).fillMaxHeight())
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center) {
+                            info(); controls(); extras()
+                        }
+                    } else {
+                        list(Modifier.weight(1f))
+                        controls()
+                    }
+                } else if (wide) {
+                    Row(Modifier.weight(1f)) {
+                        Flow(queue, s, player, Modifier.weight(1f).fillMaxHeight())
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center) { info(); controls(); extras() }
+                    }
+                } else {
+                    info()
+                    Flow(queue, s, player, Modifier.weight(1f).fillMaxWidth())
+                    controls(); extras()
                 }
-                controls()
-            } else if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) {
-                Row(Modifier.weight(1f)) {
-                    Flow(queue, s, player, Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { info(); controls(); extras() }
-                }
-            } else {
-                info()
-                Flow(queue, s, player, Modifier.weight(1f).fillMaxWidth())
-                controls(); extras()
             }
         }
     }
@@ -373,7 +399,7 @@ fun Library(songs: List<Song>, favs: Set<String>, current: Song?, search: String
             val found = songs.filter { (it.title + " " + it.artist).contains(search, true) }
             SongList(found, current, Modifier.weight(1f)) { play(found, it) }
         } else if (section == "") {
-            Box(Modifier.fillMaxWidth().height(170.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (LocalConfiguration.current.screenWidthDp > 600) 90.dp else 170.dp)) {
                 Image(painterResource(R.drawable.w_header), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Text("Mi música", Modifier.align(Alignment.BottomStart).padding(16.dp), fontSize = 32.sp)
             }

@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -32,11 +32,34 @@ object Levels {
     @Volatile var high = 0f
 }
 
-// Desenfoca y vuelve a enfocar cada vez que cambia la pantalla (se ve desde Android 12)
+// Se oscurece y el contenido aparece rápido al cambiar de apartado
 fun Modifier.refocus(key: Any?): Modifier = composed {
     val a = remember { Animatable(0f) }
-    LaunchedEffect(key) { a.snapTo(1f); a.animateTo(0f, tween(380)) }
-    this.blur((18 * a.value).dp).graphicsLayer { alpha = 1f - 0.5f * a.value }
+    LaunchedEffect(key) { a.snapTo(0f); delay(60); a.animateTo(1f, tween(220)) }
+    this.graphicsLayer { alpha = a.value }
+}
+
+// Ondas al estilo del fondo clásico de PSP: capas claras mezcladas en modo Overlay
+fun DrawScope.waves(t: Float, boost: Float = 0f) {
+    val w = size.width; val h = size.height
+    for (k in 0..2) {
+        val path = Path()
+        for (i in 0..48) {
+            val x = w * i / 48
+            val y = h * (0.52f + k * 0.07f) + sin(i * 0.085f + t * (0.45f + k * 0.17f) + k * 2.1f) * h * (0.07f + boost * 0.1f) +
+                sin(i * 0.19f - t * 0.3f + k) * h * 0.025f
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        val crest = Path().apply { addPath(path) }
+        path.lineTo(w, h); path.lineTo(0f, h); path.close()
+        drawPath(path, Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x11FFFFFF)), h * 0.42f, h * 0.85f), blendMode = BlendMode.Overlay)
+        drawPath(crest, Color(0x66FFFFFF), style = Stroke(2f), blendMode = BlendMode.Overlay)
+    }
+}
+
+fun Modifier.psWave(): Modifier = composed {
+    val t = produceState(0f) { while (true) withFrameNanos { value = (it % 1_000_000_000_000L) / 1e9f } }
+    this.drawBehind { waves(t.value) }
 }
 
 fun coverColor(b: Bitmap): Color {
@@ -144,16 +167,7 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, close: () -> Un
                 }
                 when (style) {
                     0 -> {
-                        for (k in 0..5) {
-                            val path = Path()
-                            for (i in 0..60) {
-                                val x = w * i / 60
-                                val y = h * .55f + sin(i * .11f + t * (0.6f + k * .13f) + k) * h * (.06f + bass * .2f) +
-                                    sin(i * .23f - t + k * 2) * h * (.02f + mid * .12f)
-                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                            }
-                            drawPath(path, Color(0xFFBDF4FF).copy(alpha = 0.5f - k * .06f), style = Stroke(3f + k * 7))
-                        }
+                        waves(t, bass)
                         for (i in 0..50) {
                             val x = (i * 97.3f + t * (10 + i % 7 * 4)) % w
                             val y = h * .55f + sin(i * 12.9f + t * .4f) * h * .3f
