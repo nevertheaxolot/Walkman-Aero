@@ -1,4 +1,4 @@
-(English🇺🇸)# Walkman Revival
+## (English🇺🇸)# Walkman Revival
 
 A fan-made recreation of the classic 2012 Walkman music app for modern Android phones, with improvements and new features.
 
@@ -20,7 +20,7 @@ This project was built with the help of Claude, an AI assistant. I know some peo
 
 This is an unofficial, non-profit fan project. It is not affiliated with or endorsed by Sony. Walkman, PlayStation, PSP, PS Vita and the original artwork belong to Sony.
 
-(español🇻🇪)# Walkman Revival
+## (español🇻🇪)# Walkman Revival
 
 Una recreación hecha por fans de la clásica app de música Walkman de 2012 para teléfonos Android modernos, con mejoras y nuevas funciones. 
 
