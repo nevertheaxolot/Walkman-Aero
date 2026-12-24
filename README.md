@@ -12,7 +12,7 @@ It is made for people who are tired of flat, minimalist designs and miss the int
 - Visualizers inspired by PSP and PS Vita, with lyrics support (.lrc)
 - MP3 playback
 
-![Texto alternativo](assets/1.png)
+![Texto alternativo](Assets/1.png)
 ![Texto alternativo](assets/2.png)
 ![Texto alternativo](assets/3.png)
 ![Texto alternativo](assets/4.png)
