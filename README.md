@@ -12,6 +12,12 @@ It is made for people who are tired of flat, minimalist designs and miss the int
 - Visualizers inspired by PSP and PS Vita, with lyrics support (.lrc)
 - MP3 playback
 
+![Texto alternativo](assets/1.png)
+![Texto alternativo](assets/2.png)
+![Texto alternativo](assets/3.png)
+![Texto alternativo](assets/4.png)
+
+
 ## About AI
 
 This project was built with the help of Claude, an AI assistant. I know some people prefer projects without AI, but I hope you still enjoy it.
@@ -33,6 +39,12 @@ Está hecho para personas que están cansadas de diseños planos y minimalistas 
 - Diseños en formato vertical y horizontal
 - Visualizadores inspirados en PSP y PS Vita, con soporte para letras (.lrc)
 - - Reproducción de MP3
+
+![Texto alternativo](assets/1.png)
+![Texto alternativo](assets/2.png)
+![Texto alternativo](assets/3.png)
+![Texto alternativo](assets/4.png)
+
 
 ## Sobre la IA
 
