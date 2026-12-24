@@ -13,9 +13,9 @@ It is made for people who are tired of flat, minimalist designs and miss the int
 - MP3 playback
 
 ![Texto alternativo](Assets/1.png)
-![Texto alternativo](assets/2.png)
-![Texto alternativo](assets/3.png)
-![Texto alternativo](assets/4.png)
+![Texto alternativo](Assets/2.png)
+![Texto alternativo](Assets/3.png)
+![Texto alternativo](Assets/4.png)
 
 
 ## About AI
@@ -40,10 +40,10 @@ Está hecho para personas que están cansadas de diseños planos y minimalistas 
 - Visualizadores inspirados en PSP y PS Vita, con soporte para letras (.lrc)
 - - Reproducción de MP3
 
-![Texto alternativo](assets/1.png)
-![Texto alternativo](assets/2.png)
-![Texto alternativo](assets/3.png)
-![Texto alternativo](assets/4.png)
+![Texto alternativo](Assets/1.png)
+![Texto alternativo](Assets/2.png)
+![Texto alternativo](Assets/3.png)
+![Texto alternativo](Assets/4.png)
 
 
 ## Sobre la IA
