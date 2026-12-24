@@ -144,19 +144,26 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, c
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     val time by produceState(0f) { while (true) withFrameNanos { value = (it % 1_000_000_000_000L) / 1e9f } }
     val smooth = remember { floatArrayOf(0f, 0f, 0f) }
+    var tone by remember { mutableIntStateOf(store.getInt("tone", 0)) }
+    val tones = listOf(Color(0xFF0A7E9E), Color(0xFF1560D0), Color(0xFFB01830), Color(0xFF12904A), Color(0xFF7A1FB0), Color(0xFFC08A10), Color(0xFFD03A8A), Color(0xFF505862))
+    // el primero es el color original; el siguiente es el de la carátula
+    val chosen = if (tone == tones.size) color else tones[tone.coerceIn(0, tones.size - 1)]
+    val ribbon = if (tone == 0) Color(0xFF2699FF) else chosen
 
     Column(Modifier.fillMaxSize().background(Color.Black).displayCutoutPadding()) {
         Row(Modifier.fillMaxWidth().glass().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico("back", 40.dp) { close() }
             Text(listOf("Ondas XMB", "Barras PSP", "Cinta PS Vita")[style], Modifier.weight(1f), fontSize = 18.sp, maxLines = 1)
+            if (style != 1) Text("Color", Modifier.padding(end = 8.dp).clickable { tone = (tone + 1) % (tones.size + 1); store.edit().putInt("tone", tone).apply() }
+                .glass().padding(14.dp, 8.dp), color = chosen.copy(alpha = 1f).let { lerp(it, Color.White, 0.4f) })
             if (lyrics) Text("Importar", Modifier.padding(end = 8.dp).clickable { pick.launch(arrayOf("*/*")) }.glass().padding(14.dp, 8.dp))
             Text("Letra", Modifier.clickable { lyrics = !lyrics; store.edit().putBoolean("lyrics", lyrics).apply() }.glass().padding(14.dp, 8.dp),
                 color = if (lyrics) Color(0xFF7FE8FF) else Color.White)
         }
         Box(Modifier.weight(1f).fillMaxWidth().clickable { style = (style + 1) % 3; store.edit().putInt("style", style).apply() }) {
             if (style == 2) {
-                androidx.compose.ui.viewinterop.AndroidView(factory = { RibbonView(it, color) },
-                    modifier = Modifier.fillMaxSize(), update = { it.tint = color }, onRelease = { it.onPause() })
+                androidx.compose.ui.viewinterop.AndroidView(factory = { RibbonView(it, ribbon) },
+                    modifier = Modifier.fillMaxSize(), update = { it.tint = ribbon }, onRelease = { it.onPause() })
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                     0f to Color.Black, 0.3f to Color.Transparent, 0.7f to Color.Transparent, 1f to Color.Black)))
             } else Canvas(Modifier.fillMaxSize()) {
@@ -165,7 +172,7 @@ fun VisualizerScreen(song: Song?, s: State, p: MediaController?, color: Color, c
                 for (i in 0..2) smooth[i] += ((if (s.playing) now[i] else 0f) - smooth[i]) * 0.2f
                 val (bass, mid, high) = Triple(smooth[0], smooth[1], smooth[2])
                 val w = size.width; val h = size.height
-                drawRect(Brush.verticalGradient(listOf(Color.Black, Color(0xFF04324A), Color(0xFF0A7E9E), Color.Black)))
+                drawRect(Brush.verticalGradient(listOf(Color.Black, lerp(chosen, Color.Black, 0.6f), chosen, Color.Black)))
                 fun bubble(x: Float, y: Float, r: Float, c: Color) {
                     drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.1f), c.copy(alpha = 0.55f)), Offset(x, y), r), r, Offset(x, y))
                     drawCircle(Color.White.copy(alpha = 0.5f), r, Offset(x, y), style = Stroke(2f))

@@ -169,6 +169,8 @@ fun App() {
         toast(ctx, msg)
     }
     var visual by remember { mutableStateOf(false) }
+    var effects by remember { mutableStateOf(false) }
+    var classic by remember { mutableStateOf(prefs.getBoolean("classic", false)) }
     val artColor by produceState(Color(0xFF5A6670), current?.uri) {
         value = withContext(Dispatchers.IO) { coverColor(art(ctx, current?.uri, 120)) }
     }
@@ -178,7 +180,7 @@ fun App() {
     val stripes = remember(pattern) { ShaderBrush(ImageShader(pattern, TileMode.Repeated, TileMode.Repeated)) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Black, 0.25f to lerp(Color.Black, tint, 0.2f), 1f to tint)).background(stripes)) {
-        if (!visual) WaveLayer()
+        if (!visual && !classic) WaveLayer()
         Column(Modifier.fillMaxSize().then(if (visual) Modifier else Modifier.systemBarsPadding().displayCutoutPadding())) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             if (visual) {
@@ -202,6 +204,9 @@ fun App() {
                     DropdownMenu(menu, { menu = false },
                         Modifier.background(Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x11FFFFFF), Color.Transparent), 0f, 140f)),
                         shape = RectangleShape, containerColor = Color(0xD0000000), border = BorderStroke(1.dp, Color(0x55FFFFFF))) {
+                        DropdownMenuItem({ Text("Efectos (ecualizador)", color = Color.White) }, { menu = false; effects = true })
+                        DropdownMenuItem({ Text(if (classic) "Fondo: clásico" else "Fondo: ondas", color = Color.White) }, {
+                            menu = false; classic = !classic; prefs.edit().putBoolean("classic", classic).apply() })
                         DropdownMenuItem({ Text("Más de este artista", color = Color.White) }, {
                             menu = false
                             current?.let { c -> reorder(songs.filter { it.artist == c.artist }, "Más de " + c.artist) } })
@@ -283,6 +288,7 @@ fun App() {
             }
         }
     }
+        if (effects) EqualizerScreen { effects = false }
         DeleteHost { gone ->
             player?.let { p -> for (i in p.mediaItemCount - 1 downTo 0) if (p.getMediaItemAt(i).mediaId == gone.uri) p.removeMediaItem(i) }
             granted++

@@ -21,6 +21,15 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import android.app.PendingIntent
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.media3.common.util.BitmapLoader
+import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import com.google.common.util.concurrent.Futures
 
 class PlayerService : MediaSessionService() {
@@ -32,9 +41,10 @@ class PlayerService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         val player = ExoPlayer.Builder(this, object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(TeeAudioProcessor(Meter()))).build()
+                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(EqProcessor(), TeeAudioProcessor(Meter()))).build()
         }).setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true).build()
+        Eq.load(this)
         restore(player)
         player.addListener(object : Player.Listener {
             override fun onTimelineChanged(t: Timeline, reason: Int) = saveQueue(player)
@@ -46,9 +56,11 @@ class PlayerService : MediaSessionService() {
                 handler.postDelayed(this, 3000)
             }
         }.also { handler.postDelayed(it, 3000) }
-        session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
+        session = MediaSession.Builder(this, player).setBitmapLoader(ArtLoader(this))
+            .setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setCallback(object : MediaSession.Callback {
             override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: MutableList<MediaItem>) =
-                Futures.immediateFuture(items.map { it.buildUpon().setUri(it.mediaId).build() }.toMutableList())
+                Futures.immediateFuture(items.map { it.buildUpon().setUri(it.mediaId).setMediaMetadata(withArt(it.mediaMetadata, it.mediaId)).build() }.toMutableList())
         }).build()
     }
 
@@ -83,7 +95,7 @@ class PlayerService : MediaSessionService() {
             if (items.isEmpty()) return
             p.shuffleModeEnabled = store.getBoolean("shuffle", false)
             p.repeatMode = store.getInt("repeat", Player.REPEAT_MODE_OFF)
-            p.setMediaItems(items, store.getInt("index", 0).coerceIn(0, items.size - 1), store.getLong("pos", 0))
+            p.setMediaItems(items.map { it.buildUpon().setMediaMetadata(withArt(it.mediaMetadata, it.mediaId)).build() }, store.getInt("index", 0).coerceIn(0, items.size - 1), store.getLong("pos", 0))
             p.prepare()
         }
     }
@@ -118,4 +130,14 @@ class Meter : TeeAudioProcessor.AudioBufferSink {
         Levels.mid = (m / n * 5f).coerceAtMost(1f)
         Levels.high = (h / n * 6f).coerceAtMost(1f)
     }
+}
+
+private fun withArt(m: MediaMetadata, id: String) = m.buildUpon().setArtworkUri(Uri.parse(id)).build()
+
+// Entrega la carátula de cada canción a la notificación
+class ArtLoader(private val context: Context) : BitmapLoader {
+    private val worker = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
+    override fun supportsMimeType(mimeType: String) = true
+    override fun decodeBitmap(data: ByteArray) = worker.submit(Callable<Bitmap> { BitmapFactory.decodeByteArray(data, 0, data.size) })
+    override fun loadBitmap(uri: Uri) = worker.submit(Callable<Bitmap> { art(context, uri.toString(), 600) })
 }

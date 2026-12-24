@@ -108,7 +108,7 @@ class RibbonView(context: Context, @Volatile var tint: Color) : GLSurfaceView(co
                 float edge = clamp(abs(v_Normal.z * -1.5 + 1.5), 0.0, 1.4);
                 float shine = pow(min(edge, 1.0), 4.0);
                 float a = (0.38 + shine * 0.6) * v_Pos * min(v_PosY * 5.0, 1.0);
-                gl_FragColor = vec4(mix(vec3(0.15, 0.6, 1.0), vec3(0.85, 0.97, 1.0), shine * 0.8), a);
+                gl_FragColor = vec4(mix(tint, vec3(0.9, 0.97, 1.0), shine * 0.8), a);
             }
         """
         program = GL.glCreateProgram()
@@ -131,7 +131,8 @@ class RibbonView(context: Context, @Volatile var tint: Color) : GLSurfaceView(co
             val f = i / (bands - 1f)
             val y = height_ * i / bands
             GL.glScissor(0, y, width_, height_ * (i + 1) / bands - y)
-            GL.glClearColor(0.01f + 0.01f * f, 0.07f + 0.23f * f, 0.22f + 0.43f * f, 1f)
+            val k = 0.08f + 0.6f * f
+            GL.glClearColor(tint.red * k, tint.green * k, tint.blue * k, 1f)
             GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         }
         GL.glDisable(GL.GL_SCISSOR_TEST)
