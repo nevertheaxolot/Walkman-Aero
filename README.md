@@ -1,4 +1,4 @@
-# Walkman Revival
+(English🇺🇸)# Walkman Revival
 
 A fan-made recreation of the classic 2012 Walkman music app for modern Android phones, with improvements and new features.
 
@@ -19,3 +19,25 @@ This project was built with the help of Claude, an AI assistant. I know some peo
 ## Disclaimer
 
 This is an unofficial, non-profit fan project. It is not affiliated with or endorsed by Sony. Walkman, PlayStation, PSP, PS Vita and the original artwork belong to Sony.
+
+(español🇻🇪)# Walkman Revival
+
+Una recreación hecha por fans de la clásica app de música Walkman de 2012 para teléfonos Android modernos, con mejoras y nuevas funciones. 
+
+Está hecho para personas que están cansadas de diseños planos y minimalistas y echan de menos las interfaces que parecían el futuro. 
+
+## Características
+
+- Reproductor de flow de portada con reflejos y colores que siguen la portada del álbum
+- Cola de reproducción, favoritos y canciones añadidas recientemente
+- Diseños en formato vertical y horizontal
+- Visualizadores inspirados en PSP y PS Vita, con soporte para letras (.lrc)
+- - Reproducción de MP3
+
+## Sobre la IA
+
+Este proyecto fue creado con la ayuda de Claude, un asistente de IA. Sé que a algunas personas les gustan proyectos sin IA, pero espero que aún así os guste. 
+
+## Aviso legal
+
+Este es un proyecto de fans no oficial y sin ánimo de lucro. No está afiliado ni respaldado por Sony. Walkman, PlayStation, PSP, PS Vita y el arte original pertenecen a Sony. 
